@@ -7,7 +7,7 @@ synthesizer: four slow wavetable voices on a lazy random scheduler, with the ori
 > DSP chip. I wrote it because I like to have long droning sounds going while I stare at error messages, read news,
 > move windows around on the screen, etc. (Brad Garton, Columbia University Music Department, from the original README)
 
-**Try it in your browser:** [the Looching 2026 emulator](https://claude.ai/artifact/PEsiVZXfoezkMuoeRzFwy3): press
+**Try it in your browser:** [the Looching 2026 emulator](https://rev3rend.github.io/looching2026/webapp/emu/): press
 *Switch on*, then **PLAY**, and give the drones a few seconds to arrive.
 
 **Install it on your FM-1:** [the web installer](https://rev3rend.github.io/looching2026/webapp/installer/) (Chrome or
