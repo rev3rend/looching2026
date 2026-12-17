@@ -60,7 +60,13 @@ static struct {
     uint8_t running, stopping, set_now;   /* set_now: the timbre set loaded at RELAX (ORIGINAL keeps it) */
     volatile uint8_t run_req;    /* main loop -> ISR: 1 RELAX, 2 ENOUGH! */
     volatile uint8_t stop_req;   /* main loop -> ISR: silence at once, every note forgotten (app_audio_stop) */
-    volatile int32_t gain_q8;    /* main loop -> ISR: level x MASTER, 0..256 */
+    volatile int32_t gain_q8;    /* main loop -> ISR: level x MASTER, 0..256 (0 on OUTPUT USB) */
+    volatile int32_t vgain_q8;   /* main loop -> ISR: level alone, the USB audio stream's (before MASTER; 0 on OUTPUT
+                                  * INTERNAL) */
+    int32_t v_last;              /* its last block's, as g_last */
+#if FELUCCA_UAC
+    int32_t usb[FELUCCA_UAC_CH * CTL];   /* the USB audio block: the sound before the gain, then at vgain (uac_tap) */
+#endif
     volatile uint8_t pub_running;         /* ISR -> main loop: for the screen and the LEDs */
     volatile uint8_t pub_meter[NV];       /* envelope 0..255 (255 = amp 0.1) */
     volatile uint8_t pub_note[NV];        /* the nearest MIDI note of a sounding voice, 0 = idle or silent */
@@ -345,11 +351,38 @@ static void bark_control(bark_t *v, uint32_t j)  /* once per block: the envelope
     }
 }
 
+#if FELUCCA_UAC
+/* the USB audio stream (usb.c: Felucca's input, the FM-1 as a 16-bit source): the sound at LEVEL alone, so the
+ * computer gets it whatever the MASTER pot does to the speaker (as Solinaesque and Blue Vocoder, "before MASTER"),
+ * ramped across the block as the codec's; channels 3-4 the screen (scrout.c), raw */
+#define USB_C FELUCCA_UAC_CH
+static __attribute__((noinline)) void snd_usb_tap(uint32_t n, int32_t g0, int32_t g1)
+{
+    uint32_t f;
+    for (f = 0; f < n; f++) {
+        int32_t g = (g0 * (int32_t)(CTL - f) + g1 * (int32_t)f) >> 5;
+        int32_t sl = snd.usb[USB_C * f] * g >> 8, sr = snd.usb[USB_C * f + 1u] * g >> 8;
+        snd.usb[USB_C * f] = sl > 32767 ? 32767 : sl < -32767 ? -32767 : sl;
+        snd.usb[USB_C * f + 1u] = sr > 32767 ? 32767 : sr < -32767 ? -32767 : sr;
+    }
+#if USB_C == 4 && FELUCCA_SCROUT
+    so_block(&snd.usb[2], USB_C, n);             /* channels 3-4: the screen, raw: not LEVEL, MASTER or OUTPUT; never
+                                                  * to a speaker (full-scale data) */
+#endif
+    uac_tap(snd.usb, n);
+}
+#endif
+
 static void app_audio(int32_t *out, uint32_t n)
 {
     int32_t l[LCTL], r[LCTL];
     uint32_t i, j, pkt;
-    int32_t g0, g1;
+    int32_t g0, g1, v0, v1;
+#if FELUCCA_UAC
+    const int feed = uac.feed;                   /* a host records (usb.c's ring) */
+#else
+    const int feed = 0;
+#endif
     while (midi_in_take(&pkt, 0))                /* no MIDI in (docs/SPEC.md): drained so the ring never fills */
         ;
     snd_requests();
@@ -397,6 +430,9 @@ static void app_audio(int32_t *out, uint32_t n)
     g0 = snd.g_last;
     g1 = (int32_t)snd.gain_q8 * (256 - snd.fade) >> 8;
     snd.g_last = g1;
+    v0 = snd.v_last;
+    v1 = (int32_t)snd.vgain_q8 * (256 - snd.fade) >> 8;
+    snd.v_last = v1;
     for (i = 0; i < LCTL && 2u * i + 1u < n; i++) {   /* upsampling: the midpoint, then the sample */
         int32_t k, ol[2], orr[2];
         ol[0] = (snd.prev_l + l[i]) >> 1;
@@ -411,8 +447,21 @@ static void app_audio(int32_t *out, uint32_t n)
             int32_t sl = ol[k] * g >> 8, sr = orr[k] * g >> 8;
             out[2u * f] = sl > 32767 ? 32767 : sl < -32767 ? -32767 : sl;
             out[2u * f + 1u] = sr > 32767 ? 32767 : sr < -32767 ? -32767 : sr;
+#if FELUCCA_UAC
+            if (feed) {                          /* (before the gain: snd_usb_tap applies the stream's) */
+                snd.usb[USB_C * f] = ol[k];
+                snd.usb[USB_C * f + 1u] = orr[k];
+            }
+#endif
         }
     }
+#if FELUCCA_UAC
+    if (feed)
+        snd_usb_tap(n < CTL ? n : CTL, v0, v1);
+#else
+    (void)feed;
+    (void)v0;
+#endif
 }
 
 static void app_audio_stop(void) { snd.stop_req = 1; }

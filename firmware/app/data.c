@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 R. Luke DuBois and Brad Garton */
 /* Looching's settings (docs/SPEC.md "What is stored"): the original window's controls (tone row, the three slider
- * limits) plus the FM-1's own (level, ORIGINAL / INTENDED, MIDI out, key LEDs), one record in store slot 0. The
+ * limits) plus the FM-1's own (level, ORIGINAL / INTENDED, MIDI out, key LEDs, OUTPUT, SCREEN OUT), one record in
+ * store slot 35. The
  * generated data (tools/gen_looch.py: the waves, the pitch rows, the icon) comes in here too, for everything below. */
 #include "looch_data.h"
 
 enum { MODE_ORIGINAL, MODE_INTENDED, NMODES };
+enum { OUT_INTERNAL, OUT_USB, OUT_BOTH, NOUTS };   /* OUTPUT: where the sound goes (the speaker, the USB audio input) */
+static const char *const OUT_NAME[NOUTS] = {"INTERNAL", "USB", "BOTH"};
 
 /* the stored record: append-only (new fields at the end; a shorter record leaves them at their defaults) */
 typedef struct {
@@ -18,9 +21,11 @@ typedef struct {
     uint16_t vib_rate;           /* vibrato rate limit, 0.05 Hz steps: 0..200 = 0.00..10.00 Hz (the original: 0.5) */
     uint16_t vib_width;          /* vibrato width limit, 0.1 % steps: 0..100 = 0.0..10.0 % (the original: 1.0) */
     uint16_t spread;             /* frequency spread, 0.1 % steps: 0..100 = 0.0..10.0 % (the original: 1.0) */
+    uint8_t output;              /* OUT_*: the speaker, USB or both (ver 2; a version 1 record: BOTH) */
+    uint8_t screen_out;          /* 0 / 1: the screen on USB audio channels 3-4 (scrout.c; ver 2; before: off) */
 } settings_t;
 
-#define SET_VER 1u
+#define SET_VER 2u
 #define SET_SLOT 35u             /* the last slot: clear of Solinaesque (0 settings, 1..32 presets) on a shared unit */
 #define VIB_RATE_MAX 200
 #define PCT_MAX 100
@@ -40,6 +45,8 @@ static void set_defaults(void)                   /* the original's start values 
     set.vib_rate = 10;
     set.vib_width = 10;
     set.spread = 10;
+    set.output = OUT_BOTH;
+    set.screen_out = 0;
 }
 
 static void set_clamp(void)                      /* never trust what was stored (another version, a damaged copy) */
@@ -59,6 +66,9 @@ static void set_clamp(void)                      /* never trust what was stored 
         set.vib_width = PCT_MAX;
     if (set.spread > PCT_MAX)
         set.spread = PCT_MAX;
+    if (set.output >= NOUTS)
+        set.output = OUT_BOTH;
+    set.screen_out = set.screen_out ? 1 : 0;
 }
 
 static void data_load(void)                      /* defaults, then the record over them */

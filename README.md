@@ -45,8 +45,8 @@ MusicKit: `Looching.m`, `Bark.m`, `LoochPerformer.m`, `RandomIzer.m`, `LoochWave
 | **KNOB 1, 2, 3** | the original's sliders: vibrato rate limit (0 to 10 Hz), vibrato width limit and frequency spread (0 to 10 %); they shape the next notes |
 | **KNOB 4** | output level (the MASTER pot too) |
 | **ALGORITHM** | ORIGINAL / INTENDED |
-| **SELECT** | the pages: MAIN, Preferences, Info |
-| **GLO** | Preferences: mode, MIDI out, key lights, level |
+| **SELECT** | the pages: MAIN, Preferences, Preferences 2, Info |
+| **GLO** | Preferences: mode, MIDI out, key lights, level; GLO again: the second Preferences page (OUTPUT, SCREEN OUT) |
 | **EDIT**, or **HOME** held | Info: the original's Info panel |
 | **HOME** | back to MAIN |
 | **SAVE** | keep the settings; held: the original's defaults (not saved until SAVE) |
@@ -76,6 +76,14 @@ The FM-1 shows up as **Looching FM-1**. Out over USB (MIDI OUT on, in Preference
   mode, CC 81 key lights, CC 109 RELAX / ENOUGH!, Program Change 0 to 4 the tone row.
 
 There is no MIDI in. Details: [docs/SPEC.md](docs/SPEC.md#midi).
+
+## USB audio
+
+The FM-1 is also a 4-channel USB audio input. Channels 1–2 are the sound, at the level you set but before MASTER;
+OUTPUT (GLO pressed twice: the second Preferences page) sends it to the speaker, USB or both. With SCREEN OUT on, channels 3–4 carry the screen
+([docs/SCREEN_STREAM.md](docs/SCREEN_STREAM.md)): [fm1screen](https://github.com/rev3rend/fm1screen)'s
+`fm1.screen~` shows it in Max. Never send channels 3–4 to a speaker. Holding HOME in the first 3 seconds after
+power-on makes it a plain MIDI device until it is switched off (MIDI ONLY).
 
 ## Installing
 

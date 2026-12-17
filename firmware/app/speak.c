@@ -147,6 +147,24 @@ static void spk_glo(char *d, unsigned max)
                           "notes.");
 }
 
+static void spk_output(char *d, unsigned max)   /* "output both", "screen out off" */
+{
+    static const char *const O[NOUTS] = {"output internal", "output USB", "output both"};
+    spk_cat(d, max, O[set.output]);
+}
+
+static void spk_out(char *d, unsigned max)
+{
+    char b[16];
+    spk_cat(d, max, "preferences, page 2. ");
+    spk_output(d, max);
+    spk_cat(d, max, set.screen_out ? ", screen out on. " : ", screen out off. ");
+    usb_text(b, sizeof b);
+    spk_cat(d, max, !b[0] ? "USB not recording. " : b[0] == 'M' ? "USB MIDI only. " : "USB recording. ");
+    spk_cat(d, max, "USB audio channels 1 and 2: the sound, at level, before master. channels 3 and 4: the screen, as "
+                    "data, never to a speaker.");
+}
+
 static void spk_info(char *d, unsigned max)
 {
     spk_cat(d, max, "info. Looching, from Brad Garton, relaxing sounds. this is not the Looch. living or dead, that's "
@@ -160,6 +178,8 @@ static void spk_screen(char *d, unsigned max)    /* the whole page */
     d[0] = 0;
     if (ui.page == PG_GLO)
         spk_glo(d, max);
+    else if (ui.page == PG_OUT)
+        spk_out(d, max);
     else if (ui.page == PG_INFO)
         spk_info(d, max);
     else
@@ -168,7 +188,7 @@ static void spk_screen(char *d, unsigned max)    /* the whole page */
 
 /* ------------------------------------------------------------ what changed --- */
 static struct {
-    uint8_t page, row, mode, level, midi_out, leds, running;
+    uint8_t page, row, mode, level, midi_out, leds, running, output, screen_out;
     uint16_t rate, width, spread;
     uint32_t msg_until;
     uint32_t f0c[NV];
@@ -220,6 +240,10 @@ static void speak_frame(void)
                 spk_cat(d, sizeof d, set.midi_out ? "MIDI out on" : "MIDI out off");
             else if (set.leds != sk.leds)
                 spk_cat(d, sizeof d, set.leds ? "key lights on" : "key lights off");
+            else if (set.output != sk.output)
+                spk_output(d, sizeof d);
+            else if (set.screen_out != sk.screen_out)
+                spk_cat(d, sizeof d, set.screen_out ? "screen out on" : "screen out off");
             if (d[0])
                 sr_later(d, SR_NOW, 120u, now);
             if (ui.page == PG_MAIN)              /* a voice starts a note: queued, never cutting in */
@@ -244,6 +268,8 @@ static void speak_frame(void)
     sk.level = set.level;
     sk.midi_out = set.midi_out;
     sk.leds = set.leds;
+    sk.output = set.output;
+    sk.screen_out = set.screen_out;
     sk.running = snd.pub_running;
     sk.msg_until = ui.msg_until;
     for (j = 0; j < NV; j++)

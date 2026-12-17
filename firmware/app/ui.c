@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 R. Luke DuBois and Brad Garton */
-/* The panel (docs/SPEC.md "Controls", "Screens"): the controls, the LEDs, and three pages in a NeXTSTEP homage: MAIN
+/* The panel (docs/SPEC.md "Controls", "Screens"): the controls, the LEDs, and four pages in a NeXTSTEP homage: MAIN
  * (the original's Looching window: the dog, RELAX / ENOUGH!, the tone rows as radio buttons, three sliders, four
- * voice meters), GLO (a preferences panel), INFO (the original's Info panel). NeXT's four greys, fixed: the look is
+ * voice meters), GLO (a preferences panel), OUTPUT (GLO again: a second preferences panel, where the sound goes and the screen
+ * on USB), INFO (the
+ * original's Info panel). NeXT's four greys, fixed: the look is
  * the point, so no theme palette. Every area is drawn lazily: a signature of what it shows, redrawn on a change or
  * when the platform drew over the screen (app_redraw). */
 #define NX_BLACK RGB(0, 0, 0)
@@ -10,10 +12,12 @@
 #define NX_LIGHT RGB(170, 170, 170)
 #define NX_WHITE RGB(255, 255, 255)
 
-enum { PG_MAIN, PG_GLO, PG_INFO, NPAGES };
-enum { A_TITLE, A_TOP, A_MID, A_METERS, A_STATUS, NAREAS };   /* MAIN's areas (GLO, INFO: A_TITLE, A_TOP, A_MID) */
+enum { PG_MAIN, PG_GLO, PG_OUT, PG_INFO, NPAGES };
+enum { A_TITLE, A_TOP, A_MID, A_METERS, A_STATUS, NAREAS };   /* MAIN's areas (the others: A_TITLE, A_TOP, A_MID) */
 
 #define HOLD_MS 500u             /* a hold: HOME (INFO), SAVE (the defaults) */
+#define SAFE_WINDOW_MS 3000u     /* HOME pressed within this long after power-on and held (HOLD_MS): the safe mode, the
+                                  * plain USB MIDI device until power-off (usb.c usb_uac_switch; as Solinaesque) */
 #define MSG_MS 1500u             /* how long a note stays in the status strip */
 #define METER_FRAMES 6u          /* the meters redraw at most every 6 frames (~10 a second) */
 #define KEY_FLASH_MS 150u
@@ -32,6 +36,7 @@ static struct {
     uint32_t key_flash_mask;
     uint32_t sig[NAREAS];        /* what each area shows now */
     uint8_t drawn_page;
+    uint32_t boot_ms;            /* fm1_ms at app_init (the safe mode's window) */
 } ui = {.master_q8 = 256};
 
 /* the planned extras (docs/SPEC.md "Out of scope for v1") behind their buttons */
@@ -57,6 +62,43 @@ static void msg(const char *s)
 }
 
 static uint32_t fnv(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
+
+/* the USB audio stream's glitches since it started (usb.c: ring empty, ring full, a frame the host found empty): 0 is
+ * a clean stream */
+static uint32_t usb_glitches(void)
+{
+    static uint32_t starts = 0xFFFFFFFFu, base;
+    uint32_t all = uac.underruns + uac.overruns + uac.missed;
+    if (uac.starts != starts) {
+        starts = uac.starts;
+        base = all;
+    }
+    return all - base;
+}
+
+/* the USB state: "MIDI ONLY" (the safe mode), "USB" while a host records ("USB !n": n glitches), else "" */
+static void usb_text(char *b, unsigned max)
+{
+    b[0] = 0;
+    if (!usb_uac_on)
+        str_cpy(b, "MIDI ONLY", max);
+    else if (uac.alt && uac.flowing) {
+        uint32_t g = usb_glitches();
+        str_cpy(b, "USB", max);
+        if (g) {
+            str_cpy(b + str_len(b), " !", max - str_len(b));
+            fmt_int(b + str_len(b), (int32_t)(g > 999u ? 999u : g));
+        }
+    }
+}
+
+static uint32_t str_hash(const char *s)
+{
+    uint32_t h = 2166136261u;
+    while (*s)
+        h = fnv(h, (uint8_t)*s++);
+    return h;
+}
 
 /* ------------------------------------------------------------- drawing --- */
 static void nx_bevel(int32_t x, int32_t y, int32_t w, int32_t h, int in)   /* a NeXT button (in: pressed / sunken) */
@@ -178,6 +220,9 @@ static void draw_status(void)                    /* y 222..240: the mode and lev
         cv_text_in(0, 1, 240, &AF_S, ui.msg, NX_WHITE, NX_DARK);
     else {
         cv_text_on(6, 1, &AF_S, set.mode == MODE_INTENDED ? "INTENDED" : "ORIGINAL", NX_WHITE, NX_DARK);
+        usb_text(b, sizeof b);
+        if (b[0])
+            cv_text_in(70, 1, 84, &AF_S, b, NX_WHITE, NX_DARK);
         str_cpy(b, "LEVEL ", sizeof b);
         fmt_int(b + 6, set.level);
         str_cpy(b + str_len(b), " %", 4);
@@ -218,6 +263,27 @@ static void draw_glo(void)
         cv_text_in(0, 28, 240, &AF_S, "one 500-sample delay, lopsided", NX_BLACK, NX_LIGHT);
         cv_text_in(0, 44, 240, &AF_S, "detune, stray and silent notes.", NX_BLACK, NX_LIGHT);
     }
+    cv_blit(0, PAGE_Y1);
+}
+
+/* OUTPUT (GLO pressed again) -------------------------------------------------- */
+static void draw_out(void)
+{
+    char b[16];
+    cv_begin(240, 124, NX_LIGHT);
+    glo_row(4, "K1", "OUTPUT", OUT_NAME[set.output]);
+    glo_row(34, "K2", "SCREEN OUT", set.screen_out ? "ON" : "OFF");
+    cv_text_on(8, 72, &AF_S, "USB", NX_DARK, NX_LIGHT);
+    usb_text(b, sizeof b);
+    cv_text_on(34, 72, &AF_S, b[0] ? b : "not recording", NX_BLACK, NX_LIGHT);
+    cv_blit(0, PAGE_Y0);
+    cv_begin(240, 80, NX_LIGHT);
+    cv_rect(0, 2, 240, 1, NX_DARK);
+    cv_rect(0, 3, 240, 1, NX_WHITE);
+    cv_text_in(0, 12, 240, &AF_S, "USB audio 1-2: the sound,", NX_BLACK, NX_LIGHT);
+    cv_text_in(0, 28, 240, &AF_S, "at LEVEL, before MASTER.", NX_BLACK, NX_LIGHT);
+    cv_text_in(0, 44, 240, &AF_S, "3-4: the screen, as data:", NX_BLACK, NX_LIGHT);
+    cv_text_in(0, 60, 240, &AF_S, "never to a speaker.", NX_BLACK, NX_LIGHT);
     cv_blit(0, PAGE_Y1);
 }
 
@@ -270,6 +336,12 @@ static uint32_t sig_area(uint32_t a)             /* every value an area shows */
             h = fnv(h, set.midi_out);
             h = fnv(h, set.leds);
             h = fnv(h, set.level);
+        } else if (ui.page == PG_OUT) {
+            char b[16];
+            usb_text(b, sizeof b);
+            h = fnv(h, set.output);
+            h = fnv(h, set.screen_out);
+            h = fnv(h, str_hash(b));
         }
         break;
     case A_METERS:
@@ -283,8 +355,11 @@ static uint32_t sig_area(uint32_t a)             /* every value an area shows */
         if (ui.page == PG_MAIN) {
             int on = ui.msg && (int32_t)(ui.msg_until - fm1_ms) > 0;
             h = fnv(h, on ? (uint32_t)(uintptr_t)ui.msg : 0u);
+            char b[16];
+            usb_text(b, sizeof b);
             h = fnv(h, set.mode);
             h = fnv(h, set.level);
+            h = fnv(h, str_hash(b));
         }
         break;
     default:
@@ -303,7 +378,7 @@ static void ui_draw(void)                        /* every area whose signature c
         for (a = 0; a < NAREAS; a++)
             ui.sig[a] = ~sig_area(a);
         lcd_fill(0, 0, 240, 240, NX_LIGHT);
-        draw_band(ui.page == PG_MAIN ? APP_NAME : ui.page == PG_GLO ? "Preferences" : "Info");
+        draw_band(ui.page == PG_MAIN ? APP_NAME : ui.page == PG_INFO ? "Info" : "Preferences");   /* (GLO, OUTPUT) */
     }
     if (ui.page == PG_MAIN) {
         if ((s = sig_area(A_TOP)) != ui.sig[A_TOP]) {
@@ -326,6 +401,8 @@ static void ui_draw(void)                        /* every area whose signature c
         ui.sig[A_MID] = s;
         if (ui.page == PG_GLO)
             draw_glo();
+        else if (ui.page == PG_OUT)
+            draw_out();
         else
             draw_info();
     }
@@ -354,6 +431,11 @@ static void ui_knobs(void)
             case 2: set.leds = s > 0; break;
             default: set.level = (uint8_t)clampi(set.level + s, 0, 100); break;
             }
+        } else if (ui.page == PG_OUT) {          /* K3, K4: nothing here */
+            if (k == 0u)
+                set.output = (uint8_t)clampi((int32_t)set.output + s, 0, NOUTS - 1);
+            else if (k == 1u)
+                set.screen_out = s > 0;
         } else {
             switch (k) {
             case 0: set.vib_rate = (uint16_t)clampi(set.vib_rate + s, 0, VIB_RATE_MAX); break;
@@ -385,7 +467,7 @@ static void ui_buttons(void)
             case B_PLAY: snd.run_req = snd.pub_running ? 2 : 1; break;
             case B_HOME: ui.page = PG_MAIN; break;
             case B_EDIT: ui.page = PG_INFO; break;
-            case B_GLO: ui.page = PG_GLO; break;
+            case B_GLO: ui.page = ui.page == PG_GLO ? PG_OUT : PG_GLO; break;   /* GLO again: OUTPUT */
             case B_SAVE: break;                  /* on release (a tap) or at the hold */
             default:
                 if (soon_of(b))
@@ -394,7 +476,10 @@ static void ui_buttons(void)
             }
         } else if ((now & m) && !ui.hold_done[b] && fm1_ms - ui.down_ms[b] >= HOLD_MS) {
             ui.hold_done[b] = 1;
-            if (b == B_HOME)
+            if (b == B_HOME && ui.down_ms[b] - ui.boot_ms < SAFE_WINDOW_MS && usb_uac_on) {
+                usb_uac_switch(0);               /* the safe mode: no audio function, MIDI (and updates) only */
+                msg("USB: MIDI ONLY (AUDIO OFF)");
+            } else if (b == B_HOME)
                 ui.page = PG_INFO;
             else if (b == B_SAVE) {
                 set_defaults();
@@ -416,7 +501,9 @@ static void ui_master(void)                      /* the MASTER pot as an output 
         if (q - ui.master_q8 > 2 || ui.master_q8 - q > 2 || q == 0 || q >= 256)   /* a dead band */
             ui.master_q8 = q > 256 ? 256 : q;
     }
-    snd.gain_q8 = (int32_t)set.level * 256 / 100 * ui.master_q8 >> 8;
+    snd.gain_q8 = set.output == OUT_USB ? 0 : (int32_t)set.level * 256 / 100 * ui.master_q8 >> 8;
+    snd.vgain_q8 = set.output == OUT_INTERNAL ? 0 : (int32_t)set.level * 256 / 100;   /* USB: before MASTER */
+    so_set_on(set.screen_out);                   /* SCREEN OUT: the screen on USB channels 3-4 */
 }
 
 static uint32_t fold_key(uint32_t n)             /* a MIDI note folded by octaves into the keys F3..G5 (53..79) */
@@ -437,7 +524,7 @@ static void ui_leds(void)
     ui.key_flash_mask = fm1_in.notes;
     for (b = 0; b < NB; b++) {
         int on = (b == B_PLAY && snd.pub_running) || (b == B_HOME && ui.page == PG_MAIN) ||
-                 (b == B_GLO && ui.page == PG_GLO) || (b == B_EDIT && ui.page == PG_INFO);
+                 (b == B_GLO && (ui.page == PG_GLO || ui.page == PG_OUT)) || (b == B_EDIT && ui.page == PG_INFO);
         fm1_led_key(panel.btn[b], on);
     }
     if (set.leds)

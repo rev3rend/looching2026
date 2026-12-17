@@ -30,11 +30,11 @@ The original's code has quirks that shaped its sound. Looching 2026 has two mode
 | KNOB 3 | turn | Frequency spread, 0.0..10.0 % (steps of 0.1; default 1.0) |
 | KNOB 4 | turn | Output level, 0..100 % (default 80) |
 | ALGORITHM | turn | Mode: ORIGINAL / INTENDED (also on GLO) |
-| SELECT | turn | Next / previous page: MAIN, GLO, INFO |
+| SELECT | turn | Next / previous page: MAIN, GLO, GLO 2, INFO |
 | HOME | press | MAIN page |
-| HOME | hold (≥ 0.5 s) | INFO page |
+| HOME | hold (≥ 0.5 s) | INFO page; within 3 s of power-on, MIDI ONLY instead (see *USB audio*) |
 | EDIT | press | INFO page |
-| GLO | press | GLO page |
+| GLO | press | GLO page; on GLO, GLO 2 (and back) |
 | SAVE | tap | Store the settings (a "SAVED" note on screen) |
 | SAVE | hold (≥ 0.5 s) | The original's defaults again (row the Original, 0.5 Hz, 1 %, 1 %, ORIGINAL); not stored until SAVE |
 | FX, SCL, ENV, LFO, ARP, SEQ, REC, OCT−, OCT+ | press | "SOON" with the planned extra (see *Out of scope for v1*) |
@@ -61,13 +61,19 @@ signature per screen, redrawn only on change); the voice meters update at most a
 - Left: the five tone rows as radio buttons, the current one filled.
 - Right: three sliders with their labels and values (`VIB RATE 0.50 Hz`, `VIB WIDTH 1.0 %`, `SPREAD 1.0 %`).
 - Bottom: four voice meters (envelope level as a bar, the base frequency in Hz below, `--` when idle or silent).
-- The status strip (dark grey, the last 18 rows): the mode (`ORIGINAL` / `INTENDED`) and the level; short notes
+- The status strip (dark grey, the last 18 rows): the mode (`ORIGINAL` / `INTENDED`), the USB state (`USB` while a
+  computer records, `USB !n` after n glitches, `MIDI ONLY`) and the level; short notes
   ("SAVED", "SOON: DENSITY", the name and version at power-on) replace it for 1.5 s (3 s at power-on).
 
 ### GLO
 
 A NeXT preferences panel, KNOB 1..4: MODE (ORIGINAL / INTENDED), MIDI OUT (on / off), KEY LEDS (on / off),
 LEVEL. Below, a one-line explanation of the current mode.
+
+### GLO 2
+
+GLO pressed again: a second NeXT preferences panel, titled `Preferences` like the first, KNOB 1..2: OUTPUT (INTERNAL / USB / BOTH), SCREEN OUT (on / off); the USB state
+(`not recording`, `USB`, `USB !n`, `MIDI ONLY`). Below, what the USB audio channels carry. KNOB 3 and 4 do nothing here.
 
 ### INFO
 
@@ -139,7 +145,8 @@ results.
 ## What is stored
 
 One settings record (store.c slot 35, the last: clear of Solinaesque's 0..32 on a shared unit; the app id): tone row, the three slider values, level, mode, MIDI out on / off, key
-LEDs on / off, with a version and a check value. Loaded in `app_init` (the defaults when it is missing, from another
+LEDs on / off, OUTPUT, SCREEN OUT, with a version and a check value. A version 1 record (before OUTPUT and SCREEN OUT)
+loads with OUTPUT BOTH and SCREEN OUT off. Loaded in `app_init` (the defaults when it is missing, from another
 app or damaged, values clamped); written by SAVE. It does not autostart: it always powers up stopped.
 
 ## MIDI
@@ -169,6 +176,23 @@ app or damaged, values clamped); written by SAVE. It does not autostart: it alwa
 - In: none (TRS MIDI IN off by default; incoming messages are ignored).
 - **USB name:** the FM-1 shows up as "Looching FM-1" (USB product string, `firmware/src/usb.c` STR2). It keeps "FM-1"
   so the installers find it; during an install the loader is "Felucca Update".
+- OUTPUT and SCREEN OUT are not sent (device settings, as on Solinaesque).
+
+## USB audio
+
+The FM-1 is also a class-compliant USB audio input (Felucca's, `firmware/src/usb.c`): 4 channels, 16-bit, 44.1 kHz.
+
+- **Channels 1–2:** the sound, at LEVEL but before MASTER (the MASTER pot sets the speaker only), with the same
+  stop fade. OUTPUT (GLO 2): INTERNAL (the speaker only; the stream sends silence), USB (the stream only;
+  the speaker silent), BOTH (the default).
+- **Channels 3–4:** with SCREEN OUT on, a copy of the screen at 6 frames a second (`firmware/src/scrout.c`,
+  [docs/SCREEN_STREAM.md](SCREEN_STREAM.md)); its palette is 16 even greys, NeXT's four among them. Off (the
+  default): zeros. Never to a speaker: it is full-scale data. In Max, [fm1screen](https://github.com/rev3rend/fm1screen)'s
+  `fm1.screen~` shows it.
+- **MIDI ONLY:** HOME held 0.5 s within 3 s of power-on: the FM-1 is the plain MIDI device (Felucca 1.0's
+  descriptors) until power-off, for a computer that does not get on with the audio function; the status strip shows
+  `MIDI ONLY`.
+- A save (SAVE) stalls the chip and the stream for a moment: `USB !n` counts what the FM-1 saw.
 
 ## Accessibility: the screen reader (fm1-reader)
 
@@ -185,7 +209,8 @@ What is said (`speak.c`, fm1-reader's RULES.md: full words, no symbols, the impo
 - A page, in full: MAIN "looching, stopped. tone row, the Original. vibrato rate 0.50 hertz, vibrato width 1.0
   percent, spread 1.0 percent. original mode, level 80 percent. no voices sounding." (or "voices sounding: 114.0
   hertz, 266.6 hertz."); GLO "preferences. mode original, MIDI out on, key lights on, level 80 percent. original:
-  what the NeXT did. ..."; INFO the Info panel in words.
+  what the NeXT did. ..."; GLO 2 "preferences, page 2. output both, screen out off. USB not recording. USB audio channels 1 and
+  2: ..."; INFO the Info panel in words.
 - RELAX / ENOUGH! at once: "relax, looching", "enough, stopped".
 - A control when it settles (120 ms still, at least every ~half second while turning): "vibrato rate 0.55 hertz",
   "tone row, Schoenberg", "intended mode", "level 75 percent", "MIDI out off", "key lights on".

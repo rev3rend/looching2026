@@ -28,6 +28,7 @@
 static void app_init(void)
 {
     data_load();
+    ui.boot_ms = fm1_ms;                         /* (the safe mode's window: HOME held in the first 3 s) */
     msg(APP_NAME " " APP_VERSION);               /* which firmware this is, in the status strip at power-on */
     ui.msg_until = fm1_ms + 3000u;
     ui_draw();
