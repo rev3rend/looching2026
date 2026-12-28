@@ -27,6 +27,8 @@
 #define FELUCCA_UAC_CH 4         /* 4 channels: 1-2 the sound (L R), 3-4 the screen (scrout.c) */
 #define FELUCCA_SCROUT 1         /* the screen as audio on channels 3-4 (scrout.c, docs/SCREEN_STREAM.md) */
 #define FELUCCA_SCROUT_PAL 1     /* SO_PAL_GREYS: 16 greys (the NeXT greys are four of them; their blends between) */
+#define FELUCCA_SCROUT_BITS 2    /* 2 bits a pixel, 12 frames a second, tear-free (scrout.c): the NeXT's own four greys
+                                  * (black, dark, light, white) kept exactly; the blends between go to the nearest */
 #ifndef FELUCCA_ID
 #define FELUCCA_ID "FM-1_900"    /* package identity (build.py: the .fwsc marker string); the installers check it */
 #endif

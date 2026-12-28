@@ -185,8 +185,9 @@ The FM-1 is also a class-compliant USB audio input (Felucca's, `firmware/src/usb
 - **Channels 1–2:** the sound, at LEVEL but before MASTER (the MASTER pot sets the speaker only), with the same
   stop fade. OUTPUT (GLO 2): INTERNAL (the speaker only; the stream sends silence), USB (the stream only;
   the speaker silent), BOTH (the default).
-- **Channels 3–4:** with SCREEN OUT on, a copy of the screen at 6 frames a second (`firmware/src/scrout.c`,
-  [docs/SCREEN_STREAM.md](SCREEN_STREAM.md)); its palette is 16 even greys, NeXT's four among them. Off (the
+- **Channels 3–4:** with SCREEN OUT on, a copy of the screen at 12 frames a second, 2 bits a pixel, each frame one
+  instant (`firmware/src/scrout.c`, `FELUCCA_SCROUT_BITS 2`, [docs/SCREEN_STREAM.md](SCREEN_STREAM.md)); its four
+  colours are NeXT's four greys, so everything but the blends of anti-aliased text arrives exactly. Off (the
   default): zeros. Never to a speaker: it is full-scale data. In Max, [fm1screen](https://github.com/rev3rend/fm1screen)'s
   `fm1.screen~` shows it.
 - **MIDI ONLY:** HOME held 0.5 s within 3 s of power-on: the FM-1 is the plain MIDI device (Felucca 1.0's
