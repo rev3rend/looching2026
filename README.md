@@ -13,7 +13,7 @@ synthesizer: four slow wavetable voices on a lazy random scheduler, with the ori
 **Install it on your FM-1:** [the web installer](https://rev3rend.github.io/looching2026/webapp/installer/) (Chrome or
 Edge, FM-1 connected by USB) writes the latest release. It can also return the FM-1 to the official firmware.
 
-![The three pages: MAIN with four voices sounding, Preferences, Info](docs/images/pages.png)
+![MAIN playing, MAIN at rest, Preferences, USB audio, Info, a setting saved](docs/images/overview.png)
 
 Version 1.0 ([release](https://github.com/rev3rend/looching2026/releases/tag/v1.0): `looching2026-1.0.fwsc`). It runs
 on a real FM-1. What it does, in full: [docs/SPEC.md](docs/SPEC.md).
