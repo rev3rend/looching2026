@@ -15,7 +15,7 @@ Edge, FM-1 connected by USB) writes the latest release. It can also return the F
 
 ![MAIN playing, MAIN at rest, Preferences, USB audio, Info, a setting saved](docs/images/overview.png)
 
-Version 1.0 ([release](https://github.com/rev3rend/looching2026/releases/tag/v1.0): `looching2026-1.0.fwsc`). It runs
+Version 1.1 ([release](https://github.com/rev3rend/looching2026/releases/tag/v1.1): `looching2026-1.1.fwsc`). It runs
 on a real FM-1. What it does, in full: [docs/SPEC.md](docs/SPEC.md).
 
 ## What it does
@@ -92,14 +92,14 @@ Edge, connect the FM-1 by USB, press **Install**, and allow MIDI when the browse
 release (each published release updates it: `.github/workflows/pages.yml`), and its *Return to official V15* puts
 M-VAVE's firmware back.
 
-From the command line instead: download `looching2026-1.0.fwsc` from the [release](https://github.com/rev3rend/looching2026/releases/tag/v1.0)
+From the command line instead: download `looching2026-1.1.fwsc` from the [release](https://github.com/rev3rend/looching2026/releases/tag/v1.1)
 (check it against `SHA256SUMS`), connect the FM-1 by USB and, from a checkout of this repository:
 
 ```sh
-python3 tools/fm1_install.py looching2026-1.0.fwsc   # needs mido and python-rtmidi
+python3 tools/fm1_install.py looching2026-1.1.fwsc   # needs mido and python-rtmidi
 ```
 
-At power-on the bottom line shows `LOOCHING 2026 v1.0`. A build of your own is `build/firmware.fwsc`; to try the
+At power-on the bottom line shows `LOOCHING 2026 v1.1`. A build of your own is `build/firmware.fwsc`; to try the
 installer page with it locally: `python3 web/make_site.py build/firmware.fwsc dev build/site`, serve `build/site` and
 open `/webapp/installer/`. Read [Safety](#safety) first.
 
